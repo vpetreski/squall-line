@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -93,6 +93,34 @@ def test_hours_of_service_add_the_stops(replay):
     assert timeline[0] == [0.0, 0.0]
     assert [t for t, _ in timeline] == sorted(t for t, _ in timeline)
     assert timeline[-1][1] == pytest.approx(route["distance_mi"], abs=0.06)  # distance is shown to 0.1 mi
+
+
+def test_arrivals_keep_to_elapsed_time_across_a_clock_change(replay):
+    # Clocks in California go from 02:00 to 03:00 on 14 March 2027, while this truck is on the road.
+    now = datetime(2027, 3, 13, 20, 0, tzinfo=UTC)
+    departure = datetime(2027, 3, 14, 8, 0, tzinfo=UTC)  # 00:00 PST
+    first, _ = weather.window(departure, departure)
+    fixture = load("sacramento-reno")
+    exchanges = []
+    for e in fixture["exchanges"]:
+        if e["service"] == "weather":
+            body = json.loads(json.dumps(e["body"]))
+            for item in body:
+                hours = len(item["hourly"]["time"])
+                item["hourly"]["time"] = [int(first.timestamp()) + weather.HOUR * k for k in range(hours)]
+            e = e | {"body": body}
+        exchanges.append(e)
+    replay(exchanges)
+    payload = PlanIn(**(fixture["payload"] | {"departure": "2027-03-14T00:00"}))
+    route = service.plan(payload, now=now)["routes"][0]
+
+    assert route["departure"] == "2027-03-14T00:00-08:00"
+    assert route["arrival"].endswith("-07:00")
+    elapsed = datetime.fromisoformat(route["arrival"]) - departure
+    assert elapsed.total_seconds() == pytest.approx(route["trip_s"], abs=60)
+    last = route["checkpoints"][-1]
+    assert last["eta"] == route["arrival"]
+    assert last["lead_h"] == pytest.approx(12 + route["trip_s"] / 3600, abs=0.06)
 
 
 def test_corridor_has_49_hourly_frames(case, replay):

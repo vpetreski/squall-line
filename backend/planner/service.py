@@ -41,7 +41,11 @@ class PlanError(Exception):
 
 
 def resolve_departure(text: str, tz_name: str, now: datetime) -> datetime:
-    """An aware departure time: an ISO time with an offset as given, a naive one as local time at the origin."""
+    """The departure in UTC, from an ISO time with an offset or a naive one read as local time at the origin.
+
+    UTC, because arrivals are the departure plus elapsed seconds, and adding to a local time moves the clock on the
+    wall: across a daylight saving change it would be an hour off.
+    """
     try:
         when = datetime.fromisoformat(text.strip())
     except ValueError as exc:
@@ -56,7 +60,7 @@ def resolve_departure(text: str, tz_name: str, now: datetime) -> datetime:
             f"Departure must be within {settings.DEPARTURE_MAX_DAYS_AHEAD} days: forecasts beyond that are not "
             "reliable enough to rank routes.",
         )
-    return when
+    return when.astimezone(UTC)
 
 
 def plan(payload: PlanIn, now: datetime | None = None) -> dict:
