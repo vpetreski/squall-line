@@ -118,9 +118,9 @@ def test_no_route_and_routing_outages(client, monkeypatch):
 def test_naive_departures_are_local_time_at_the_origin():
     now = datetime(2026, 11, 3, 18, 0, tzinfo=UTC)
     when = service.resolve_departure("2026-11-04T08:00", "America/Chicago", now)
-    assert when.isoformat() == "2026-11-04T08:00:00-06:00"
+    assert when == datetime(2026, 11, 4, 14, 0, tzinfo=UTC)
     with_offset = service.resolve_departure("2026-11-04T08:00-05:00", "America/Chicago", now)
-    assert with_offset.utcoffset() == timedelta(hours=-5)
+    assert with_offset == datetime(2026, 11, 4, 13, 0, tzinfo=UTC)
 
 
 def test_the_spa_is_served_for_any_other_path(client, settings, tmp_path):
